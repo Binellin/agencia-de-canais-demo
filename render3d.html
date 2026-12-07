@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Agência de Canais — Three.js 3D Renderer</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <canvas id="gl-canvas"></canvas>
+  <canvas id="out-canvas" style="display:none;"></canvas>
+
+  <script type="module">
+    import * as THREE from '/vendor/three/three.module.js';
+
+    let renderer = null;
+    let scene = null;
+    let camera = null;
+    let spec = null;
+    let outCanvas = document.getElementById('out-canvas');
+    let outCtx = outCanvas.getContext('2d');
+    let glCanvas = document.getElementById('gl-canvas');
+
+    // Scene animated refs
+    let sceneObjects = [];
+    let characterRig = null;
+    let particleSystem = null;
+    let particleBase = null;
+    let accentLight = null;
+    let rimLight = null;
+
+    function mulberry32(seed) {
+      let a = seed >>> 0;
+      return function () {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function smoothstep(u) {
+      const c = Math.max(0, Math.min(1, u));
+      return c * c * (3 - 2 * c);
+    }
+
+    function clearScene() {
+      sceneObjects = [];
+      characterRig = null;
+      particleSystem = null;
+      particleBase = null;
+      if (!scene) return;
+      while (scene.children.length > 0) {
+        const obj = scene.children[0];
+        scene.remove(obj);
+      }
+    }
+
+    function buildCharacter(charSpec, isVertical = false) {
+      const c = charSpec || {};
+      const model = c.model || 'stick_3d';
+      const outfit = c.outfit || 'jaqueta';
+      const primaryHex = new THREE.Color(c.primary_color || '#38bdf8');
+      const outfitHex = new THREE.Color(c.outfit_color || '#f59e0b');
+      const skinHex = new THREE.Color(c.skin_color || '#fde68a');
+
+      const root = new THREE.Group();
+      root.position.set(isVertical ? -0.65 : -1.75, -2.2, isVertical ? 1.15 : 1.7);
+      root.rotation.y = isVertical ? 0.20 : 0.28;
+
+      const isStick = model === 'stick_3d';
+      const isCartoon = model === 'cartoon_3d';
+      const isAstro = model === 'astronaut_3d';
+      const isVoxel = model === 'voxel_3d';
+      const isLowPoly = model === 'classic_3d';
+      const isVoxDoc = model === 'vox_doc_3d';
+      const isRealistic = model === 'realistic_3d';
+
+      const bodyMat = new THREE.MeshStandardMaterial({ color: primaryHex, roughness: isRealistic ? 0.28 : 0.42, metalness: isRealistic ? 0.35 : 0.12, flatShading: isLowPoly });
+      const outfitMat = new THREE.MeshStandardMaterial({ color: outfitHex, roughness: isRealistic ? 0.32 : 0.45, metalness: isRealistic ? 0.25 : 0.15, flatShading: isLowPoly });
+      const skinMat = new THREE.MeshStandardMaterial({ color: skinHex, roughness: 0.52, metalness: 0.05, flatShading: isLowPoly });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+      const legH = 1.05;
+      const torsoH = isCartoon ? 1.15 : (isStick ? 1.18 : 1.25);
+      const limbR = isStick ? 0.048 : (isCartoon ? 0.13 : (isVoxDoc ? 0.095 : 0.11));
+      const torsoR = isStick ? 0.068 : (isCartoon ? 0.36 : (isRealistic ? 0.29 : 0.26));
+      const headR = isStick ? 0.35 : (isCartoon ? 0.42 : (isAstro ? 0.38 : 0.31));
+
+      const mkLimbGeo = (r, h) => isVoxel
+        ? new THREE.BoxGeometry(r * 2.1, h, r * 2.1)
+        : new THREE.CylinderGeometry(r, r * 0.9, h, isLowPoly ? 6 : 12);
+
+      // Legs
+      const leftLeg = new THREE.Group();
+      leftLeg.position.set(-0.18, legH, 0);
+      const lLegMesh = new THREE.Mesh(mkLimbGeo(limbR, legH), isStick ? bodyMat : outfitMat);
+      lLegMesh.position.y = -legH / 2;
+      lLegMesh.castShadow = true;
+      leftLeg.add(lLegMesh);
+      const lShoe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.30), outfitMat);
+      lShoe.position.set(0, -legH + 0.06, 0.06);
+      leftLeg.add(lShoe);
+      root.add(leftLeg);
+
+      const rightLeg = new THREE.Group();
+      rightLeg.position.set(0.18, legH, 0);
+      const rLegMesh = new THREE.Mesh(mkLimbGeo(limbR, legH), isStick ? bodyMat : outfitMat);
+      rLegMesh.position.y = -legH / 2;
+      rLegMesh.castShadow = true;
+      rightLeg.add(rLegMesh);
+      const rShoe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.30), outfitMat);
+      rShoe.position.set(0, -legH + 0.06, 0.06);
+      rightLeg.add(rShoe);
+      root.add(rightLeg);
+
+      // Torso pivot
+      const torso = new THREE.Group();
+      torso.position.set(0, legH, 0);
+      root.add(torso);
+
+      const torsoGeo = isVoxel
+        ? new THREE.BoxGeometry(torsoR * 2.2, torsoH, torsoR * 1.4)
+        : (isCartoon
+          ? new THREE.CapsuleGeometry(torsoR, torsoH * 0.55, 8, 16)
+          : new THREE.CylinderGeometry(torsoR * 0.95, torsoR, torsoH, isStick ? 12 : (isLowPoly ? 6 : 8)));
+      const torsoMesh = new THREE.Mesh(torsoGeo, outfit === 'jaqueta' || outfit === 'colete' || isAstro ? outfitMat : bodyMat);
+      torsoMesh.position.y = torsoH / 2;
+      torsoMesh.castShadow = true;
+      torso.add(torsoMesh);
+
+      // Outfit details
+      let capeMesh = null;
+      if (outfit === 'gravata') {
+        const tie = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.55, 4), outfitMat);
+        tie.position.set(0, torsoH * 0.62, torsoR + 0.03);
+        tie.rotation.z = Math.PI;
+        torso.add(tie);
+      } else if (outfit === 'capa') {
+        capeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.15, 0.06), outfitMat);
+        capeMesh.position.set(0, torsoH * 0.45, -torsoR - 0.06);
+        capeMesh.rotation.x = 0.14;
+        torso.add(capeMesh);
+      } else if (outfit === 'mochila' || isAstro) {
+        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.24), outfitMat);
+        pack.position.set(0, torsoH * 0.58, -torsoR - 0.12);
+        torso.add(pack);
+      } else if (outfit === 'jaqueta') {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.10, torsoH * 0.85, torsoR * 2 + 0.04), bodyMat);
+        stripe.position.set(0, torsoH * 0.52, 0);
+        torso.add(stripe);
+      } else if (outfit === 'colete') {
+        const belt = new THREE.Mesh(new THREE.CylinderGeometry(torsoR + 0.03, torsoR + 0.03, 0.14, 12), bodyMat);
+        belt.position.set(0, 0.22, 0);
+        torso.add(belt);
+      }
+
+      // Arms
+      const armH = 0.95;
+      const leftArm = new THREE.Group();
+      leftArm.position.set(-(torsoR + limbR + 0.04), torsoH - 0.12, 0);
+      const lArmMesh = new THREE.Mesh(mkLimbGeo(limbR * 0.9, armH), isStick ? bodyMat : outfitMat);
+      lArmMesh.position.y = -armH / 2;
+      lArmMesh.castShadow = true;
+      leftArm.add(lArmMesh);
+      const lHand = new THREE.Mesh(
+        isVoxel ? new THREE.BoxGeometry(limbR * 2.2, limbR * 2.2, limbR * 2.2) : new THREE.SphereGeometry(limbR * 1.25, 10, 10),
+        isAstro ? outfitMat : skinMat
+      );
+      lHand.position.y = -armH;
+      leftArm.add(lHand);
+      torso.add(leftArm);
+
+      const rightArm = new THREE.Group();
+      rightArm.position.set(torsoR + limbR + 0.04, torsoH - 0.12, 0);
+      const rArmMesh = new THREE.Mesh(mkLimbGeo(limbR * 0.9, armH), isStick ? bodyMat : outfitMat);
+      rArmMesh.position.y = -armH / 2;
+      rArmMesh.castShadow = true;
+      rightArm.add(rArmMesh);
+      const rHand = new THREE.Mesh(
+        isVoxel ? new THREE.BoxGeometry(limbR * 2.2, limbR * 2.2, limbR * 2.2) : new THREE.SphereGeometry(limbR * 1.25, 10, 10),
+        isAstro ? outfitMat : skinMat
+      );
+      rHand.position.y = -armH;
+      rightArm.add(rHand);
+      torso.add(rightArm);
+
+      // Head
+      const head = new THREE.Group();
+      head.position.set(0, torsoH + headR * 0.95, 0);
+      const headGeo = isVoxel
+        ? new THREE.BoxGeometry(headR * 1.85, headR * 1.85, headR * 1.85)
+        : new THREE.SphereGeometry(headR, isStick || isCartoon ? 20 : (isLowPoly ? 7 : 10), isStick || isCartoon ? 16 : (isLowPoly ? 5 : 8));
+      const headMesh = new THREE.Mesh(
+        headGeo,
+        isAstro ? whiteMat : (isStick ? bodyMat : skinMat)
+      );
+      headMesh.castShadow = true;
+      head.add(headMesh);
+
+      if (isAstro) {
+        const visor = new THREE.Mesh(
+          new THREE.SphereGeometry(headR * 0.86, 16, 12, 0, Math.PI, 0.35, 1.4),
+          new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.1, metalness: 0.85, emissive: 0x0369a1, emissiveIntensity: 0.5 })
+        );
+        visor.position.z = headR * 0.25;
+        head.add(visor);
+      } else {
+        // Eyes
+        for (const sx of [-1, 1]) {
+          const eyeBg = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.19, 10, 10), whiteMat);
+          eyeBg.position.set(sx * headR * 0.34, headR * 0.12, headR * 0.85);
+          head.add(eyeBg);
+          const pupil = new THREE.Mesh(new THREE.SphereGeometry(headR * 0.10, 8, 8), eyeMat);
+          pupil.position.set(sx * headR * 0.34, headR * 0.12, headR * 0.96);
+          head.add(pupil);
+        }
+      }
+
+      if (outfit === 'chapeu') {
+        const brim = new THREE.Mesh(new THREE.CylinderGeometry(headR * 1.35, headR * 1.35, 0.06, 16), outfitMat);
+        brim.position.y = headR * 0.78;
+        head.add(brim);
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(headR * 0.82, headR * 0.9, 0.34, 16), outfitMat);
+        crown.position.y = headR * 0.98;
+        head.add(crown);
+      }
+
+      torso.add(head);
+      scene.add(root);
+
+      return { root, torso, head, leftArm, rightArm, leftLeg, rightLeg, capeMesh, baseX: root.position.x, baseY: root.position.y };
+    }
+
+    function animateCharacter(rig, t, action) {
+      if (!rig) return;
+      const act = action || 'talk';
+      // Reset defaults
+      rig.root.position.y = rig.baseY;
+      rig.torso.position.y = 1.05;
+      rig.torso.rotation.set(0, 0, 0);
+      rig.head.rotation.set(0, 0, 0);
+      rig.leftArm.rotation.set(0, 0, 0.15);
+      rig.rightArm.rotation.set(0, 0, -0.15);
+      rig.leftLeg.rotation.set(0, 0, 0);
+      rig.rightLeg.rotation.set(0, 0, 0);
+
+      if (act === 'wave') {
+        rig.rightArm.rotation.z = -2.45 + Math.sin(t * 7.5) * 0.35;
+        rig.leftArm.rotation.z = 0.25 + Math.sin(t * 3.0) * 0.08;
+        rig.head.rotation.z = Math.sin(t * 3.0) * 0.12;
+        rig.root.position.y = rig.baseY + Math.abs(Math.sin(t * 3.5)) * 0.08;
+      } else if (act === 'walk') {
+        const sw = Math.sin(t * 6.0) * 0.55;
+        rig.leftLeg.rotation.x = sw;
+        rig.rightLeg.rotation.x = -sw;
+        rig.leftArm.rotation.x = -sw * 0.8;
+        rig.rightArm.rotation.x = sw * 0.8;
+        rig.root.position.y = rig.baseY + Math.abs(Math.sin(t * 6.0)) * 0.12;
+        rig.root.position.x = rig.baseX + Math.sin(t * 1.2) * 0.55;
+      } else if (act === 'point') {
+        rig.rightArm.rotation.z = -1.25;
+        rig.rightArm.rotation.y = -0.55;
+        rig.leftArm.rotation.x = Math.sin(t * 4.0) * 0.2;
+        rig.head.rotation.y = 0.22 + Math.sin(t * 2.5) * 0.12;
+      } else if (act === 'think') {
+        rig.rightArm.rotation.x = -1.35;
+        rig.rightArm.rotation.z = 0.45;
+        rig.head.rotation.z = 0.16;
+        rig.head.rotation.x = -0.08 + Math.sin(t * 2.0) * 0.06;
+      } else if (act === 'celebrate') {
+        const hop = Math.abs(Math.sin(t * 5.5));
+        rig.root.position.y = rig.baseY + hop * 0.35;
+        rig.leftArm.rotation.z = 2.4 + Math.sin(t * 8.0) * 0.25;
+        rig.rightArm.rotation.z = -2.4 - Math.sin(t * 8.0) * 0.25;
+        rig.head.rotation.y = Math.sin(t * 4.0) * 0.2;
+      } else {
+        // talk / narrate
+        rig.leftArm.rotation.x = -0.35 + Math.sin(t * 5.2) * 0.25;
+        rig.rightArm.rotation.x = -0.45 + Math.cos(t * 4.6) * 0.28;
+        rig.head.rotation.x = Math.sin(t * 6.5) * 0.08;
+        rig.head.rotation.y = Math.sin(t * 2.4) * 0.14;
+        rig.torso.rotation.y = Math.sin(t * 1.8) * 0.08;
+      }
+      if (rig.capeMesh) {
+        rig.capeMesh.rotation.x = 0.16 + Math.sin(t * 4.5) * 0.1;
+      }
+    }
+
+    function buildEnvironment(cfg) {
+      const styleKey = cfg.styleKey || 'historias';
+      const model = cfg.model || 'stick_3d';
+      const isDarkScene = styleKey === 'misterio';
+      const isSpace = styleKey === 'universo' || model === 'astronaut_3d';
+      const isBright = styleKey === 'infantil' || model === 'stick_3d' || model === 'cartoon_3d' || model === 'voxel_3d';
+      const isEditorial = model === 'vox_doc_3d' || model === 'realistic_3d' || model === 'classic_3d';
+
+      let bgHex = cfg.fogColor || '#0f172a';
+      if (isBright) bgHex = styleKey === 'infantil' ? '#38bdf8' : '#1e3a8a';
+      else if (isEditorial) bgHex = model === 'vox_doc_3d' ? '#1e293b' : '#172554';
+      else if (isSpace) bgHex = '#030712';
+
+      const fogColor = new THREE.Color(bgHex);
+      scene.background = fogColor;
+      scene.fog = new THREE.FogExp2(fogColor, isBright ? 0.012 : (isDarkScene ? 0.032 : 0.018));
+
+      // Floor adapted to style & animation model
+      const floorGeo = new THREE.PlaneGeometry(120, 120);
+      const floorColor = styleKey === 'infantil' ? 0x22c55e : (model === 'classic_3d' ? 0x334155 : (model === 'vox_doc_3d' ? 0x273549 : (isBright ? 0x1e40af : 0x111827)));
+      const floorMat = new THREE.MeshStandardMaterial({
+        color: floorColor,
+        roughness: isBright ? 0.72 : 0.42,
+        metalness: isBright ? 0.08 : 0.45,
+        flatShading: model === 'classic_3d',
+      });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = -2.2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      if (!isBright || model === 'vox_doc_3d') {
+        const grid = new THREE.GridHelper(60, 40, cfg.accentHex, 0x334155);
+        grid.position.y = -2.19;
+        grid.material.opacity = 0.25;
+        grid.material.transparent = true;
+        scene.add(grid);
+      }
+
+      // Three-point lighting adapted to bright/editorial vs space styles
+      const amb = new THREE.AmbientLight(isBright || isEditorial ? 0xffffff : 0x475569, isBright ? 1.2 : (isEditorial ? 1.05 : 0.85));
+      scene.add(amb);
+
+      const keyLight = new THREE.DirectionalLight(isBright ? 0xfffbeb : 0xf8fafc, isBright ? 2.2 : 2.5);
+      keyLight.position.set(6, 10, 8);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.set(1024, 1024);
+      scene.add(keyLight);
+
+      rimLight = new THREE.SpotLight(cfg.rimHex, isBright ? 25 : 42, 40, Math.PI / 4, 0.65, 1.2);
+      rimLight.position.set(-7, 7, -8);
+      rimLight.target.position.set(0, 0, 0);
+      scene.add(rimLight);
+      scene.add(rimLight.target);
+
+      accentLight = new THREE.PointLight(cfg.accentHex, isBright ? 12 : 18, 28, 1.4);
+      accentLight.position.set(0, 1.8, 2.2);
+      scene.add(accentLight);
+
+      // Deterministic 3D dust / embers (still-to-film rule: pure function of t)
+      const count = 420;
+      const rng = mulberry32(cfg.seed || 1337);
+      const positions = new Float32Array(count * 3);
+      const base = new Float32Array(count * 3);
+      for (let i = 0; i < count; i++) {
+        const px = (rng() - 0.5) * 26;
+        const py = (rng() - 0.2) * 12;
+        const pz = (rng() - 0.5) * 28;
+        positions[i * 3] = px;
+        positions[i * 3 + 1] = py;
+        positions[i * 3 + 2] = pz;
+        base[i * 3] = px;
+        base[i * 3 + 1] = py;
+        base[i * 3 + 2] = pz;
+      }
+      const pGeo = new THREE.BufferGeometry();
+      pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      const pMat = new THREE.PointsMaterial({
+        color: cfg.accentHex,
+        size: 0.085,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      particleSystem = new THREE.Points(pGeo, pMat);
+      particleBase = base;
+      scene.add(particleSystem);
+    }
+
+    function buildArchetype(archetype, cfg) {
+      const darkMat = new THREE.MeshStandardMaterial({
+        color: 0x111827,
+        roughness: 0.25,
+        metalness: 0.85,
+      });
+      const glowMat = new THREE.MeshStandardMaterial({
+        color: cfg.accentHex,
+        emissive: cfg.accentHex,
+        emissiveIntensity: 1.8,
+        roughness: 0.2,
+        metalness: 0.3,
+      });
+      const rimMat = new THREE.MeshStandardMaterial({
+        color: cfg.rimHex,
+        emissive: cfg.rimHex,
+        emissiveIntensity: 1.4,
+        roughness: 0.3,
+      });
+      const wireMat = new THREE.MeshBasicMaterial({
+        color: cfg.accentHex,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.35,
+      });
+
+      const isVert = Boolean(cfg.isVertical);
+      const shiftX = isVert ? -0.85 : 0.0;
+
+      if (archetype === 'cartoon_world') {
+        const sun = new THREE.Mesh(new THREE.SphereGeometry(1.1, 20, 20), glowMat);
+        sun.position.set(2.5 + shiftX, 3.2, -5.5);
+        scene.add(sun);
+        sceneObjects.push({ mesh: sun, kind: 'pulse', baseScale: 1.0 });
+
+        const colors = [0xfacc15, 0xec4899, 0x3b82f6, 0x4ade80, 0xf97316];
+        for (let i = 0; i < 6; i++) {
+          const block = new THREE.Mesh(
+            new THREE.BoxGeometry(0.95, 1.1 + (i % 3) * 0.65, 0.95),
+            new THREE.MeshStandardMaterial({ color: colors[i % colors.length], roughness: 0.4 })
+          );
+          block.position.set(1.2 + shiftX + (i % 3) * 1.15, -1.5 + (i % 3) * 0.3, -1.2 - Math.floor(i / 3) * 1.8);
+          block.castShadow = true;
+          scene.add(block);
+          sceneObjects.push({ mesh: block, kind: 'bob', y0: block.position.y, phase: i * 0.8 });
+        }
+      } else if (archetype === 'low_poly_diorama') {
+        // Faceted Low Poly 3D diorama (Fern reference)
+        const lpMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.6, flatShading: true });
+        const stoneMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.7, flatShading: true });
+        const island = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 2.4, 0.7, 7), stoneMat);
+        island.position.set(1.4 + shiftX, -1.85, -0.8);
+        island.receiveShadow = true;
+        scene.add(island);
+        for (let i = 0; i < 4; i++) {
+          const peak = new THREE.Mesh(new THREE.ConeGeometry(0.85 + (i % 2) * 0.35, 2.2 + i * 0.4, 5), i % 2 === 0 ? lpMat : glowMat);
+          peak.position.set(0.5 + shiftX + i * 0.85, -0.6 + (i % 2) * 0.2, -1.5 - (i % 2) * 0.8);
+          peak.castShadow = true;
+          scene.add(peak);
+        }
+        const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.65, 0), rimMat);
+        orb.position.set(1.6 + shiftX, 1.4, -0.6);
+        scene.add(orb);
+        sceneObjects.push({ mesh: orb, kind: 'spin', rx: 0.3, ry: 0.6 });
+      } else if (archetype === 'vox_board') {
+        // Editorial 2.5D documentary cards & connection bars (Vox reference)
+        const boardMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+        for (let i = 0; i < 4; i++) {
+          const card = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.0, 0.08), i === 1 ? glowMat : boardMat);
+          card.position.set(-0.2 + shiftX + i * 1.0, 0.3 + (i % 2) * 0.45, -1.2 - i * 0.4);
+          card.rotation.y = -0.2;
+          card.castShadow = true;
+          scene.add(card);
+          sceneObjects.push({ mesh: card, kind: 'bob', y0: card.position.y, phase: i * 0.9 });
+        }
+      } else if (archetype === 'voxel_world') {
+        // Colorful cubic blocks (Roblox / Pixel Voxel reference)
+        const voxCols = [0x22c55e, 0x3b82f6, 0xfacc15, 0xef4444, 0xa855f7];
+        for (let i = 0; i < 8; i++) {
+          const sz = 0.8 + (i % 3) * 0.35;
+          const cube = new THREE.Mesh(
+            new THREE.BoxGeometry(sz, sz, sz),
+            new THREE.MeshStandardMaterial({ color: voxCols[i % voxCols.length], roughness: 0.35 })
+          );
+          cube.position.set(0.4 + shiftX + (i % 4) * 1.0, -1.5 + Math.floor(i / 4) * 1.3, -1.0 - (i % 3) * 1.1);
+          cube.castShadow = true;
+          scene.add(cube);
+          sceneObjects.push({ mesh: cube, kind: 'bob', y0: cube.position.y, phase: i * 0.65 });
+        }
+      } else if (archetype === 'studio_explainer') {
+        // Clean studio explainer spheres & rings (Zack D. Films reference)
+        const studioSphere = new THREE.Mesh(
+          new THREE.SphereGeometry(1.15, 32, 32),
+          new THREE.MeshStandardMaterial({ color: cfg.accentHex, roughness: 0.18, metalness: 0.45 })
+        );
+        studioSphere.position.set(1.5 + shiftX, 0.5, -0.5);
+        studioSphere.castShadow = true;
+        scene.add(studioSphere);
+        sceneObjects.push({ mesh: studioSphere, kind: 'pulse', baseScale: 1.0 });
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.08, 16, 64), rimMat);
+        ring.position.set(1.5 + shiftX, 0.5, -0.5);
+        scene.add(ring);
+        sceneObjects.push({ mesh: ring, kind: 'spin', rx: 0.4, ry: 0.8 });
+      } else if (archetype === 'story_stage') {
+        const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.9, 0.45, 24), darkMat);
+        pedestal.position.set(1.5 + shiftX, -1.95, -0.5);
+        scene.add(pedestal);
+        const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.05, 0), glowMat);
+        core.position.set(1.5 + shiftX, 0.4, -0.5);
+        core.castShadow = true;
+        scene.add(core);
+        sceneObjects.push({ mesh: core, kind: 'spin', rx: 0.3, ry: 0.7 });
+        for (let i = 0; i < 4; i++) {
+          const ang = (i / 4) * Math.PI * 2;
+          const card = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.3, 0.1), i % 2 === 0 ? rimMat : glowMat);
+          card.position.set(1.5 + shiftX + Math.cos(ang) * 2.2, 0.4, -0.5 + Math.sin(ang) * 2.2);
+          scene.add(card);
+          sceneObjects.push({ mesh: card, kind: 'bob', y0: 0.4, phase: i * 1.1 });
+        }
+      } else if (archetype === 'astral_rings') {
+        const core = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 0), glowMat);
+        core.position.y = 0.6;
+        core.castShadow = true;
+        scene.add(core);
+        sceneObjects.push({ mesh: core, kind: 'spin', rx: 0.35, ry: 0.85 });
+
+        for (let i = 0; i < 3; i++) {
+          const ring = new THREE.Mesh(
+            new THREE.TorusGeometry(2.1 + i * 0.75, 0.06, 16, 72),
+            i % 2 === 0 ? darkMat : rimMat
+          );
+          ring.position.y = 0.6;
+          ring.rotation.x = i * 0.6;
+          scene.add(ring);
+          sceneObjects.push({ mesh: ring, kind: 'spin', rx: 0.3 + i * 0.18, ry: 0.45 - i * 0.12 });
+        }
+      } else if (archetype === 'corridor_pillars') {
+        for (let z = -14; z <= 4; z += 3.0) {
+          for (const side of [-1, 1]) {
+            const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 6.2, 0.9), darkMat);
+            pillar.position.set(side * 3.4, 0.9, z);
+            pillar.castShadow = true;
+            scene.add(pillar);
+
+            const strip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 4.8, 0.12), z % 6 === 0 ? glowMat : rimMat);
+            strip.position.set(side * 2.9, 0.9, z);
+            scene.add(strip);
+          }
+        }
+        const portal = new THREE.Mesh(new THREE.TorusGeometry(2.4, 0.14, 16, 64), glowMat);
+        portal.position.set(0, 0.8, -14);
+        scene.add(portal);
+        sceneObjects.push({ mesh: portal, kind: 'pulse', baseScale: 1.0 });
+      } else if (archetype === 'hologram_dossier') {
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.75, 4.2, 6), darkMat);
+        spire.position.y = 0.0;
+        scene.add(spire);
+
+        const cage = new THREE.Mesh(new THREE.IcosahedronGeometry(2.2, 1), wireMat);
+        cage.position.y = 0.7;
+        scene.add(cage);
+        sceneObjects.push({ mesh: cage, kind: 'spin', rx: 0.15, ry: 0.45 });
+
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
+          const slab = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.0, 0.08), i % 2 === 0 ? darkMat : rimMat);
+          slab.position.set(Math.cos(ang) * 3.1, 0.7 + (i % 2) * 0.4, Math.sin(ang) * 3.1);
+          slab.lookAt(0, 0.7, 0);
+          scene.add(slab);
+          sceneObjects.push({ mesh: slab, kind: 'orbit', radius: 3.1, angle0: ang, speed: 0.35, y0: 0.7 });
+        }
+      } else if (archetype === 'cyber_clips') {
+        // High-contrast kinetic monoliths for fast Shorts/clips style
+        const centerGem = new THREE.Mesh(new THREE.DodecahedronGeometry(1.3, 0), glowMat);
+        centerGem.position.y = 0.8;
+        scene.add(centerGem);
+        sceneObjects.push({ mesh: centerGem, kind: 'spin', rx: 0.6, ry: 1.1 });
+
+        for (let i = 0; i < 14; i++) {
+          const ang = (i / 14) * Math.PI * 2;
+          const dist = 2.8 + (i % 3) * 1.1;
+          const h = 1.6 + (i % 4) * 1.1;
+          const bar = new THREE.Mesh(
+            new THREE.BoxGeometry(0.55, h, 0.55),
+            i % 3 === 0 ? glowMat : darkMat
+          );
+          bar.position.set(Math.cos(ang) * dist, h / 2 - 2.2, Math.sin(ang) * dist);
+          scene.add(bar);
+          sceneObjects.push({ mesh: bar, kind: 'bob', y0: h / 2 - 2.2, phase: i * 0.7 });
+        }
+      } else {
+        // Default: archive_monolith
+        const mono = new THREE.Mesh(new THREE.BoxGeometry(2.1, 5.0, 1.1), darkMat);
+        mono.position.y = 0.3;
+        mono.castShadow = true;
+        scene.add(mono);
+
+        const coreBand = new THREE.Mesh(new THREE.BoxGeometry(2.16, 0.28, 1.16), glowMat);
+        coreBand.position.y = 0.8;
+        scene.add(coreBand);
+        sceneObjects.push({ mesh: coreBand, kind: 'bob', y0: 0.8, phase: 0 });
+
+        for (let i = 0; i < 8; i++) {
+          const ang = (i / 8) * Math.PI * 2;
+          const shard = new THREE.Mesh(new THREE.TetrahedronGeometry(0.45, 0), i % 2 === 0 ? rimMat : darkMat);
+          shard.position.set(Math.cos(ang) * 3.0, 0.8 + Math.sin(i) * 0.9, Math.sin(ang) * 3.0);
+          scene.add(shard);
+          sceneObjects.push({ mesh: shard, kind: 'orbit', radius: 3.0, angle0: ang, speed: 0.4, y0: 0.8 });
+        }
+      }
+
+      // Scale-reference foreground framing pillars (shot-director rule)
+      for (const side of [-1, 1]) {
+        const fg = new THREE.Mesh(new THREE.BoxGeometry(0.55, 7.5, 0.55), darkMat);
+        fg.position.set(side * 4.8, 1.2, 4.2);
+        scene.add(fg);
+      }
+    }
+
+    function applyCameraMove(shot, u, t, isVertical) {
+      const move = shot.camera_move || 'dolly_push';
+      const lens = String(shot.lens_mm || '35mm');
+      const shotSize = String(shot.shot_size || 'Medium');
+      const angle = String(shot.angle || 'Eye-level');
+      const e = smoothstep(u);
+
+      // Map lens_mm -> base FOV (still wider slightly on vertical 9:16 for readability)
+      let baseFov = isVertical ? 52 : 46;
+      if (lens.includes('24')) baseFov = isVertical ? 62 : 58;
+      else if (lens.includes('50')) baseFov = isVertical ? 44 : 38;
+      else if (lens.includes('85')) baseFov = isVertical ? 34 : 30;
+      camera.fov = baseFov;
+
+      // Map shot_size -> distance scale
+      let distScale = 1.0;
+      if (shotSize.toLowerCase().includes('close')) distScale = 0.72;
+      else if (shotSize.toLowerCase().includes('wide') && !shotSize.toLowerCase().includes('medium')) distScale = 1.18;
+      else if (shotSize.toLowerCase().includes('medium') && !shotSize.toLowerCase().includes('wide')) distScale = 0.88;
+
+      let px = 0, py = 0.7, pz = 9.0 * distScale;
+      let tx = isVertical ? -0.15 : 0.0, ty = 0.25, tz = 0;
+
+      if (move === 'dolly_push') {
+        pz = (10.2 - 4.0 * e) * distScale;
+        py = 0.7 + 0.15 * e;
+      } else if (move === 'pull_out') {
+        pz = (5.8 + 4.8 * e) * distScale;
+        py = 0.5 + 0.7 * e;
+      } else if (move === 'orbit_arc') {
+        const ang = -0.48 + 0.96 * e;
+        const dist = 8.6 * distScale;
+        px = Math.sin(ang) * dist;
+        pz = Math.cos(ang) * dist;
+        py = 1.05;
+      } else if (move === 'crane_rise') {
+        py = -0.4 + 2.8 * e;
+        pz = (9.0 - 1.1 * e) * distScale;
+        ty = 0.35 + 0.25 * e;
+      } else if (move === 'truck_lateral') {
+        const span = isVertical ? 1.5 : 2.6;
+        px = -span + span * 2 * e;
+        pz = 8.4 * distScale;
+        tx = px * 0.32;
+      } else if (move === 'dolly_zoom') {
+        pz = (10.0 - 3.6 * e) * distScale;
+        camera.fov = Math.max(24, baseFov - 8) + 24 * e;
+      }
+
+      // Map angle -> camera elevation / three-quarter offset
+      const angLow = angle.toLowerCase();
+      if (angLow.includes('low')) {
+        py -= 0.75;
+        ty += 0.35;
+      } else if (angLow.includes('high')) {
+        py += 1.25;
+        ty -= 0.25;
+      } else if (angLow.includes('three')) {
+        px += isVertical ? 0.55 : 0.95;
+      }
+
+      // Subtle organic breathing micro-drift (pure function of t)
+      px += Math.sin(t * 1.1) * 0.04;
+      py += Math.cos(t * 0.85) * 0.03;
+
+      camera.position.set(px, py, pz);
+      camera.lookAt(tx, ty, tz);
+      camera.updateProjectionMatrix();
+    }
+
+    function drawOverlay(shot, localT, u) {
+      const w = outCanvas.width;
+      const h = outCanvas.height;
+      outCtx.clearRect(0, 0, w, h);
+      outCtx.drawImage(glCanvas, 0, 0, w, h);
+
+      const isVertical = h > w;
+      const accent = spec.accentHex || '#ef4444';
+
+      // Subtle cinematic edge vignette (keeps center bright and clean)
+      const vig = outCtx.createRadialGradient(w / 2, h / 2, w * 0.32, w / 2, h / 2, Math.max(w, h) * 0.78);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(0,0,0,0.40)');
+      outCtx.fillStyle = vig;
+      outCtx.fillRect(0, 0, w, h);
+
+      // Compact top pill badge (non-intrusive)
+      const padX = isVertical ? 26 : 32;
+      const pillY = isVertical ? 38 : 22;
+      const charName = (spec.character && spec.character.name) ? ` • ${spec.character.name.toUpperCase()}` : '';
+      const header = `${(spec.channelName || 'CANAL').toUpperCase()}${charName}  •  CENA ${shot.id}/${spec.shots.length}`;
+      outCtx.font = `bold ${isVertical ? 19 : 16}px Segoe UI, sans-serif`;
+      const hdrW = outCtx.measureText(header).width + 32;
+      outCtx.fillStyle = 'rgba(6, 10, 20, 0.64)';
+      outCtx.beginPath();
+      outCtx.roundRect(padX, pillY, Math.min(w - padX * 2, hdrW), isVertical ? 36 : 32, 16);
+      outCtx.fill();
+
+      outCtx.fillStyle = accent;
+      outCtx.beginPath();
+      outCtx.arc(padX + 14, pillY + (isVertical ? 18 : 16), 4.5, 0, Math.PI * 2);
+      outCtx.fill();
+
+      outCtx.fillStyle = '#e2e8f0';
+      outCtx.textAlign = 'left';
+      outCtx.fillText(header, padX + 26, pillY + (isVertical ? 24 : 21));
+
+      // Modern floating glass caption pill in YouTube/Shorts safe zone
+      const caption = shot.caption || '';
+      if (caption) {
+        const fontSize = isVertical ? 34 : 30;
+        outCtx.font = `800 ${fontSize}px Segoe UI, sans-serif`;
+        const words = caption.split(/\s+/).filter(Boolean);
+        const maxW = w - (isVertical ? 96 : 180);
+        const lines = [];
+        let cur = '';
+        for (const word of words) {
+          const trial = cur ? `${cur} ${word}` : word;
+          if (outCtx.measureText(trial).width > maxW && cur) {
+            lines.push(cur);
+            cur = word;
+          } else {
+            cur = trial;
+          }
+        }
+        if (cur) lines.push(cur);
+
+        const shown = lines.slice(0, 3);
+        const lineH = fontSize + 10;
+        const boxH = shown.length * lineH + 26;
+        const boxW = Math.min(w - 48, Math.max(...shown.map((l) => outCtx.measureText(l).width)) + 52);
+        const boxX = (w - boxW) / 2;
+        const boxY = isVertical ? h - boxH - 120 : h - boxH - 42;
+
+        outCtx.fillStyle = 'rgba(6, 10, 20, 0.72)';
+        outCtx.beginPath();
+        outCtx.roundRect(boxX, boxY, boxW, boxH, 16);
+        outCtx.fill();
+        outCtx.strokeStyle = 'rgba(255,255,255,0.14)';
+        outCtx.lineWidth = 1.5;
+        outCtx.stroke();
+
+        // Word-by-word active highlight progress
+        const activeWordIdx = Math.min(words.length - 1, Math.floor(u * words.length));
+        let wordCursor = 0;
+        outCtx.textAlign = 'left';
+        shown.forEach((ln, idx) => {
+          const lnWords = ln.split(' ');
+          const totalLnW = outCtx.measureText(ln).width;
+          let wx = (w - totalLnW) / 2;
+          const wy = boxY + 18 + fontSize * 0.82 + idx * lineH;
+          for (let wi = 0; wi < lnWords.length; wi++) {
+            const wTxt = lnWords[wi] + (wi < lnWords.length - 1 ? ' ' : '');
+            const isSpoken = wordCursor <= activeWordIdx;
+            const isCurrent = wordCursor === activeWordIdx;
+            outCtx.fillStyle = 'rgba(0,0,0,0.85)';
+            outCtx.fillText(wTxt, wx + 2, wy + 2);
+            outCtx.fillStyle = isCurrent ? accent : (isSpoken ? '#ffffff' : '#cbd5e1');
+            outCtx.fillText(wTxt, wx, wy);
+            wx += outCtx.measureText(wTxt).width;
+            wordCursor++;
+          }
+        });
+      }
+
+      // Slim progress bar at the very bottom
+      outCtx.fillStyle = 'rgba(255,255,255,0.14)';
+      outCtx.fillRect(0, h - 4, w, 4);
+      outCtx.fillStyle = accent;
+      outCtx.fillRect(0, h - 4, w * u, 4);
+    }
+
+    let currentShotIdx = -1;
+
+    window.__initScene = function (newSpec) {
+      spec = newSpec;
+      const w = spec.width || 1280;
+      const h = spec.height || 720;
+      glCanvas.width = w;
+      glCanvas.height = h;
+      outCanvas.width = w;
+      outCanvas.height = h;
+
+      if (!renderer) {
+        renderer = new THREE.WebGLRenderer({
+          canvas: glCanvas,
+          antialias: true,
+          preserveDrawingBuffer: true,
+        });
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.15;
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      }
+      renderer.setSize(w, h, false);
+
+      scene = new THREE.Scene();
+      camera = new THREE.PerspectiveCamera(48, w / h, 0.1, 120);
+      currentShotIdx = -1;
+      return true;
+    };
+
+    window.__renderFrame = function (t) {
+      if (!spec || !spec.shots || spec.shots.length === 0) return '';
+      let shotIdx = spec.shots.length - 1;
+      for (let i = 0; i < spec.shots.length; i++) {
+        const s = spec.shots[i];
+        if (t >= s.t0 && t < s.t0 + s.dur) {
+          shotIdx = i;
+          break;
+        }
+      }
+      const shot = spec.shots[shotIdx];
+      const isVertical = (spec.height || 720) > (spec.width || 1280);
+      if (shotIdx !== currentShotIdx) {
+        currentShotIdx = shotIdx;
+        clearScene();
+        const cfg = {
+          styleKey: spec.styleKey || 'historias',
+          model: (spec.character && spec.character.model) || 'stick_3d',
+          accentHex: new THREE.Color(spec.accentHex || '#ef4444').getHex(),
+          rimHex: new THREE.Color(spec.rimHex || '#38bdf8').getHex(),
+          fogColor: spec.fogColor || '#0f172a',
+          fogDensity: 0.032,
+          seed: 1000 + shotIdx * 97,
+          isVertical,
+        };
+        buildEnvironment(cfg);
+        buildArchetype(shot.archetype || 'story_stage', cfg);
+        characterRig = buildCharacter(spec.character, isVertical);
+      }
+
+      const localT = Math.max(0, t - shot.t0);
+      const u = Math.max(0, Math.min(1, localT / Math.max(0.01, shot.dur)));
+
+      animateCharacter(characterRig, t, shot.character_action || 'talk');
+
+      // Deterministic updates (pure function of t)
+      for (const item of sceneObjects) {
+        if (item.kind === 'spin') {
+          item.mesh.rotation.x = t * item.rx;
+          item.mesh.rotation.y = t * item.ry;
+        } else if (item.kind === 'orbit') {
+          const ang = item.angle0 + t * item.speed;
+          item.mesh.position.x = Math.cos(ang) * item.radius;
+          item.mesh.position.z = Math.sin(ang) * item.radius;
+          item.mesh.position.y = item.y0 + Math.sin(t * 1.4 + item.angle0) * 0.28;
+          item.mesh.lookAt(0, item.y0, 0);
+        } else if (item.kind === 'bob') {
+          item.mesh.position.y = item.y0 + Math.sin(t * 2.0 + item.phase) * 0.25;
+        } else if (item.kind === 'pulse') {
+          const s = item.baseScale + Math.sin(t * 2.5) * 0.06;
+          item.mesh.scale.set(s, s, s);
+        }
+      }
+
+      if (particleSystem && particleBase) {
+        const pos = particleSystem.geometry.attributes.position.array;
+        for (let i = 0; i < pos.length; i += 3) {
+          pos[i] = particleBase[i] + Math.sin(t * 0.6 + i) * 0.25;
+          pos[i + 1] = ((particleBase[i + 1] + t * 0.45 + 4) % 10) - 2.0;
+          pos[i + 2] = particleBase[i + 2] + Math.cos(t * 0.5 + i) * 0.25;
+        }
+        particleSystem.geometry.attributes.position.needsUpdate = true;
+      }
+
+      if (accentLight) {
+        accentLight.intensity = 16 + Math.sin(t * 3.2) * 4;
+      }
+
+      applyCameraMove(shot, u, t, isVertical);
+      renderer.render(scene, camera);
+      drawOverlay(shot, localT, u);
+      return outCanvas.toDataURL('image/jpeg', 0.95);
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agência de Canais — Estúdio de Canais 3D & Storytelling</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-title">Agência de Canais</span>
+        <span id="mode-badge" class="badge badge-mode">MVP</span>
+      </div>
+      <div class="stats">
+        <div class="stat"><strong id="stat-houses">0</strong><span>canais</span></div>
+        <div class="stat"><strong id="stat-agents">0</strong><span>funcionários</span></div>
+        <div class="stat"><strong id="stat-working" class="accent-cyan">0</strong><span>trabalhando</span></div>
+        <div class="stat"><strong id="stat-waiting" class="accent-amber">0</strong><span>esperam seu OK</span></div>
+        <div class="stat"><strong id="stat-energy" class="accent-green">100%</strong><span>energia</span></div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button id="btn-approvals" class="btn btn-blue">Caixa de aprovação <span id="approval-count" class="pill">0</span></button>
+      <button id="btn-censorship" class="btn btn-purple">Censura: LIGADA</button>
+      <button id="btn-produce-all" class="btn btn-emerald">▶ Produzir Todas</button>
+      <button id="btn-new-channel" class="btn btn-dark">+ Canal</button>
+      <button id="btn-lights" class="btn btn-dark">Luzes</button>
+      <button id="btn-fit" class="btn btn-dark">Enquadrar</button>
+      <button id="btn-config" class="btn btn-dark">Config.</button>
+    </div>
+  </header>
+
+  <div id="demo-banner" class="demo-banner hidden">
+    Modo demonstração (GitHub Pages): interface e layout reais, com dados de exemplo interativos.
+    A produção de vídeos de verdade roda no servidor local — inicie com <strong>start_agencia.bat</strong>.
+  </div>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="sidebar-search">
+        <input id="search-input" type="text" placeholder="Buscar funcionário ou canal..." />
+      </div>
+      <div id="sidebar-list" class="sidebar-list"></div>
+    </aside>
+
+    <main class="stage">
+      <div class="canvas-hint">
+        Arraste para mover • roda do mouse para zoom • clique em um andar/canal, andar livre (+ Canal), lab, correio ou servidor
+      </div>
+      <canvas id="agencia-canvas"></canvas>
+
+      <section id="activity-drawer" class="activity-drawer">
+        <div id="activity-toggle" class="activity-header">
+          <span>Atividade</span>
+          <span id="activity-latest" class="activity-latest"></span>
+          <span id="activity-arrow">▲</span>
+        </div>
+        <div id="activity-body" class="activity-body"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal Backdrop -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="modal-title">Detalhes</h2>
+        <button id="modal-close" class="btn-icon">✕</button>
+      </div>
+      <div id="modal-content" class="modal-content"></div>
+    </div>
+  </div>
+
+  <script src="sprites.js"></script>
+  <script src="canvas.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
