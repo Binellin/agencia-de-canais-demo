@@ -1,5 +1,5 @@
 :root {
-  --bg-dark: #13161f;
+  --bg-deep: #13161f;
   --bg-panel: #1a1f2c;
   --bg-card: #222938;
   --border: #333e54;
@@ -21,7 +21,7 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: var(--bg-dark);
+  background: var(--bg-deep);
   color: var(--text);
   font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
   font-size: 13px;
@@ -112,7 +112,7 @@ body { display: flex; flex-direction: column; }
 .btn-purple.off { background: #334155; border-color: #475569; }
 .btn-emerald { background: var(--emerald); border-color: #10b981; }
 .btn-danger { background: #991b1b; border-color: #ef4444; }
-.btn-dark { background: #1e2533; }
+.btn-ghost { background: #1e2533; }
 
 .pill {
   background: rgba(255,255,255,0.2);

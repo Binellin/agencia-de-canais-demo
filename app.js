@@ -332,7 +332,7 @@
                     <select id="apr-anim-${a.id}" style="background:#0d1118;border:1px solid var(--border);color:var(--text);padding:5px 8px;border-radius:6px;">
                       ${ANIMATION_OPTIONS.map((o) => `<option value="${o.id}" ${o.id === pAnim ? "selected" : ""}>${o.label}</option>`).join("")}
                     </select>
-                    <button class="btn btn-dark" data-customize-apr="${a.id}">✎ Editar Prompt & Boneco</button>
+                    <button class="btn btn-ghost" data-customize-apr="${a.id}">✎ Editar Prompt & Boneco</button>
                   </div>`
                 : "";
             return `
@@ -462,7 +462,7 @@
                         • Formato: <strong>${j.aspect_ratio || "auto"}</strong>
                       </div>
                     </div>
-                    <button class="btn btn-dark" data-inspect="${j.id}">Ver Arquivos</button>
+                    <button class="btn btn-ghost" data-inspect="${j.id}">Ver Arquivos</button>
                   </div>
                   ${
                     j.files?.video
@@ -541,6 +541,12 @@
                     <div style="color:#cbd5e1;margin-top:4px;">Nicho: ${f.niche}</div>
                     <div style="color:var(--muted);font-size:11px;margin-top:3px;">${f.rationale}</div>
                     ${f.youtube_benchmark ? `<div style="color:#38bdf8;font-size:11px;margin-top:2px;">▶ YouTube Ref: ${f.youtube_benchmark}</div>` : ""}
+                    ${f.brand_caution ? `<div style="color:#fbbf24;font-size:11px;margin-top:3px;">⚠ Tema sombrio/mistério: score com desconto de 15 pts — revisar monetização antes de aprovar.</div>` : ""}
+                    ${f.growth_outlook ? `<div style="color:#86efac;font-size:11px;margin-top:3px;">📈 ${f.growth_outlook}${f.rpm_confidence ? ` RPM estimado (confiança ${f.rpm_confidence}).` : ""}</div>` : ""}
+                    ${Array.isArray(f.growth_plan) && f.growth_plan.length ? `<div style="color:var(--muted);font-size:11px;margin-top:3px;">Plano 90 dias: ${f.growth_plan.join(" → ")}</div>` : ""}
+                    ${f.target_audience ? `<div style="color:var(--muted);font-size:11px;margin-top:3px;">Público: ${f.target_audience}</div>` : ""}
+                    ${f.differentiation ? `<div style="color:var(--muted);font-size:11px;margin-top:3px;">Diferencial: ${f.differentiation}</div>` : ""}
+                    ${Array.isArray(f.content_pillars) && f.content_pillars.length ? `<div style="color:var(--muted);font-size:11px;margin-top:3px;">Séries: ${f.content_pillars.join(" • ")}</div>` : ""}
                     <div style="color:var(--muted);font-size:11px;">RPM est.: ${f.rpm_estimate || "$5+"} • Concorrência: ${f.competition || "Média"}</div>
                     ${f.metrics ? `<div style="color:#7dd3fc;font-size:11px;margin-top:3px;">📊 YouTube ao vivo: ${f.metrics.videos_analyzed} vídeos • mediana ${Math.round(f.metrics.median_velocity || 0).toLocaleString("pt-BR")} views/dia • canais novos em alta ${Math.round((f.metrics.breakout_ratio || 0) * 100)}% • recentes ${Math.round((f.metrics.recent_share || 0) * 100)}%</div>` : `<div style="color:#fbbf24;font-size:11px;margin-top:3px;">⚠ Sem sonda ao vivo nesta rodada — score estimado por prior do formato.</div>`}
                   </div>
@@ -651,7 +657,7 @@
           <strong style="font-size:12px;">1) Escolha o Estilo de Animação do Canal (7 estilos de referência)</strong>
           <div id="nc-anim-pills" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
             ${ANIMATION_OPTIONS.map(
-              (o) => `<button type="button" class="btn ${o.id === pAnim ? "btn-blue" : "btn-dark"}" data-anim-pick="${o.id}" style="font-size:11px;padding:5px 9px;">${o.short}</button>`
+              (o) => `<button type="button" class="btn ${o.id === pAnim ? "btn-blue" : "btn-ghost"}" data-anim-pick="${o.id}" style="font-size:11px;padding:5px 9px;">${o.short}</button>`
             ).join("")}
           </div>
           <div class="form-group" style="margin-top:8px;">
@@ -715,7 +721,7 @@
       modelSel.value = animId;
       els.modalContent.querySelectorAll("[data-anim-pick]").forEach((b) => {
         const active = b.getAttribute("data-anim-pick") === animId;
-        b.className = `btn ${active ? "btn-blue" : "btn-dark"}`;
+        b.className = `btn ${active ? "btn-blue" : "btn-ghost"}`;
       });
       if (forcePromptUpdate || !promptEdited) {
         promptArea.value = buildInitialPrompt(nicheInp.value, animId, toneInp.value);
@@ -945,7 +951,7 @@
       ],
       mail_packages: [],
       research_findings: [
-        { channel_name: "Mistérios em 60s", score: 87, tier: "A", niche: "Curiosidades rápidas em formato vertical", rationale: "Exemplo demo: no servidor local, este texto traz a demanda medida no YouTube.", youtube_benchmark: "Canais de curiosidades 9:16", rpm_estimate: "$8+", competition: "Média", animation_style: "vox_doc_3d", metrics: { videos_analyzed: 24, distinct_channels: 11, median_velocity: 18400, breakout_ratio: 0.5, recent_share: 0.62, score: 87 } },
+        { channel_name: "Mistérios em 60s", score: 87, tier: "A", niche: "Curiosidades rápidas em formato vertical", rationale: "Exemplo demo: no servidor local, este texto traz a demanda medida no YouTube.", youtube_benchmark: "Canais de curiosidades 9:16", rpm_estimate: "$8+", competition: "Média", animation_style: "vox_doc_3d", metrics: { videos_analyzed: 24, distinct_channels: 11, median_velocity: 18400, breakout_ratio: 0.5, recent_share: 0.62, score: 87 }, target_audience: "Jovens curiosos 16-30", differentiation: "Exemplo demo: no servidor local, o diferencial é escrito a partir das métricas medidas.", content_pillars: ["Mistério do Dia", "E Se Acontecesse?", "Ranking Impossível"], growth_outlook: "Crescimento alto (72/100): 3 canais novos já vencendo nos destaques; ritmo dos vencedores ~8 vídeos/mês.", rpm_confidence: "média", growth_plan: ["Validar com 6 Shorts", "Sustentar 3 vídeos/semana", "Escalar a série vencedora"] },
         { channel_name: "Fábulas do Quintal", score: 79, tier: "B", niche: "Fábulas infantis com moral leve", rationale: "Exemplo demo: no servidor local, este texto traz a demanda medida no YouTube.", youtube_benchmark: "Canais kids de fábulas", rpm_estimate: "$5+", competition: "Alta", animation_style: "cartoon_3d", metrics: { videos_analyzed: 19, distinct_channels: 13, median_velocity: 9200, breakout_ratio: 0.33, recent_share: 0.47, score: 79 } },
       ],
       research_running: false,

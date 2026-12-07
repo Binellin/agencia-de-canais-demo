@@ -293,7 +293,7 @@
     function buildEnvironment(cfg) {
       const styleKey = cfg.styleKey || 'historias';
       const model = cfg.model || 'stick_3d';
-      const isDarkScene = styleKey === 'misterio';
+      const isNightScene = styleKey === 'misterio';
       const isSpace = styleKey === 'universo' || model === 'astronaut_3d';
       const isBright = styleKey === 'infantil' || model === 'stick_3d' || model === 'cartoon_3d' || model === 'voxel_3d';
       const isEditorial = model === 'vox_doc_3d' || model === 'realistic_3d' || model === 'classic_3d';
@@ -305,7 +305,7 @@
 
       const fogColor = new THREE.Color(bgHex);
       scene.background = fogColor;
-      scene.fog = new THREE.FogExp2(fogColor, isBright ? 0.012 : (isDarkScene ? 0.032 : 0.018));
+      scene.fog = new THREE.FogExp2(fogColor, isBright ? 0.012 : (isNightScene ? 0.032 : 0.018));
 
       // Floor adapted to style & animation model
       const floorGeo = new THREE.PlaneGeometry(120, 120);
@@ -382,7 +382,7 @@
     }
 
     function buildArchetype(archetype, cfg) {
-      const darkMat = new THREE.MeshStandardMaterial({
+      const shadowMat = new THREE.MeshStandardMaterial({
         color: 0x111827,
         roughness: 0.25,
         metalness: 0.85,
@@ -485,7 +485,7 @@
         scene.add(ring);
         sceneObjects.push({ mesh: ring, kind: 'spin', rx: 0.4, ry: 0.8 });
       } else if (archetype === 'story_stage') {
-        const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.9, 0.45, 24), darkMat);
+        const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.9, 0.45, 24), shadowMat);
         pedestal.position.set(1.5 + shiftX, -1.95, -0.5);
         scene.add(pedestal);
         const core = new THREE.Mesh(new THREE.IcosahedronGeometry(1.05, 0), glowMat);
@@ -510,7 +510,7 @@
         for (let i = 0; i < 3; i++) {
           const ring = new THREE.Mesh(
             new THREE.TorusGeometry(2.1 + i * 0.75, 0.06, 16, 72),
-            i % 2 === 0 ? darkMat : rimMat
+            i % 2 === 0 ? shadowMat : rimMat
           );
           ring.position.y = 0.6;
           ring.rotation.x = i * 0.6;
@@ -520,7 +520,7 @@
       } else if (archetype === 'corridor_pillars') {
         for (let z = -14; z <= 4; z += 3.0) {
           for (const side of [-1, 1]) {
-            const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 6.2, 0.9), darkMat);
+            const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.9, 6.2, 0.9), shadowMat);
             pillar.position.set(side * 3.4, 0.9, z);
             pillar.castShadow = true;
             scene.add(pillar);
@@ -535,7 +535,7 @@
         scene.add(portal);
         sceneObjects.push({ mesh: portal, kind: 'pulse', baseScale: 1.0 });
       } else if (archetype === 'hologram_dossier') {
-        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.75, 4.2, 6), darkMat);
+        const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.75, 4.2, 6), shadowMat);
         spire.position.y = 0.0;
         scene.add(spire);
 
@@ -546,7 +546,7 @@
 
         for (let i = 0; i < 6; i++) {
           const ang = (i / 6) * Math.PI * 2;
-          const slab = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.0, 0.08), i % 2 === 0 ? darkMat : rimMat);
+          const slab = new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.0, 0.08), i % 2 === 0 ? shadowMat : rimMat);
           slab.position.set(Math.cos(ang) * 3.1, 0.7 + (i % 2) * 0.4, Math.sin(ang) * 3.1);
           slab.lookAt(0, 0.7, 0);
           scene.add(slab);
@@ -565,7 +565,7 @@
           const h = 1.6 + (i % 4) * 1.1;
           const bar = new THREE.Mesh(
             new THREE.BoxGeometry(0.55, h, 0.55),
-            i % 3 === 0 ? glowMat : darkMat
+            i % 3 === 0 ? glowMat : shadowMat
           );
           bar.position.set(Math.cos(ang) * dist, h / 2 - 2.2, Math.sin(ang) * dist);
           scene.add(bar);
@@ -573,7 +573,7 @@
         }
       } else {
         // Default: archive_monolith
-        const mono = new THREE.Mesh(new THREE.BoxGeometry(2.1, 5.0, 1.1), darkMat);
+        const mono = new THREE.Mesh(new THREE.BoxGeometry(2.1, 5.0, 1.1), shadowMat);
         mono.position.y = 0.3;
         mono.castShadow = true;
         scene.add(mono);
@@ -585,7 +585,7 @@
 
         for (let i = 0; i < 8; i++) {
           const ang = (i / 8) * Math.PI * 2;
-          const shard = new THREE.Mesh(new THREE.TetrahedronGeometry(0.45, 0), i % 2 === 0 ? rimMat : darkMat);
+          const shard = new THREE.Mesh(new THREE.TetrahedronGeometry(0.45, 0), i % 2 === 0 ? rimMat : shadowMat);
           shard.position.set(Math.cos(ang) * 3.0, 0.8 + Math.sin(i) * 0.9, Math.sin(ang) * 3.0);
           scene.add(shard);
           sceneObjects.push({ mesh: shard, kind: 'orbit', radius: 3.0, angle0: ang, speed: 0.4, y0: 0.8 });
@@ -594,7 +594,7 @@
 
       // Scale-reference foreground framing pillars (shot-director rule)
       for (const side of [-1, 1]) {
-        const fg = new THREE.Mesh(new THREE.BoxGeometry(0.55, 7.5, 0.55), darkMat);
+        const fg = new THREE.Mesh(new THREE.BoxGeometry(0.55, 7.5, 0.55), shadowMat);
         fg.position.set(side * 4.8, 1.2, 4.2);
         scene.add(fg);
       }
