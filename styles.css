@@ -27,6 +27,8 @@ html, body {
   font-size: 13px;
 }
 
+body { display: flex; flex-direction: column; }
+
 .topbar {
   height: 54px;
   background: linear-gradient(180deg, #1b2230 0%, #121620 100%);
@@ -83,7 +85,7 @@ html, body {
 }
 
 .stat strong { font-size: 14px; }
-.stat span { font-size: 10px; color: var(--muted); }
+.stat span { font-size: 10px; color: #aebbd2; }
 .accent-cyan { color: var(--cyan); }
 .accent-amber { color: var(--amber); }
 .accent-green { color: #34d399; }
@@ -121,7 +123,8 @@ html, body {
 
 .workspace {
   display: flex;
-  height: calc(100vh - 52px);
+  flex: 1;
+  min-height: 0;
   width: 100%;
 }
 
@@ -435,4 +438,30 @@ pre.doc-box {
   text-align: center;
 }
 .demo-banner.hidden { display: none; }
-body.demo-mode .workspace { height: calc(100vh - 86px); }
+
+
+.sidebar-loading { padding: 14px; color: var(--muted); font-size: 12px; }
+.agent-status.idle { color: #cbd5e1; background: rgba(148, 163, 184, 0.18); }
+.activity-drawer.open .activity-latest { white-space: normal; }
+.tier-badge { font-size: 11px; }
+
+/* Responsivo: janelas estreitas e celular */
+@media (max-width: 1180px) {
+  .topbar { height: auto; flex-wrap: wrap; padding: 8px 12px; row-gap: 8px; }
+  .topbar-right { flex-wrap: wrap; }
+  .stats { gap: 10px; }
+}
+@media (max-width: 820px) {
+  .sidebar { width: 210px; min-width: 210px; }
+  .btn { padding: 5px 8px; font-size: 11px; }
+  .stat span { display: none; }
+  .brand-title { font-size: 13px; }
+}
+@media (max-width: 640px) {
+  .workspace { flex-direction: column; }
+  .sidebar { width: 100%; min-width: 0; max-height: 190px; border-right: none; border-bottom: 1px solid var(--border); }
+  .stage { flex: 1; min-height: 0; }
+  .canvas-hint { display: none; }
+  .modal { max-width: 96vw; }
+  .activity-drawer { left: 8px; right: 8px; width: auto; }
+}

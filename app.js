@@ -231,6 +231,7 @@
     const acts = state.activities || [];
     if (acts.length) {
       els.activityLatest.textContent = `${acts[0].source}: ${acts[0].message}`;
+      els.activityLatest.title = els.activityLatest.textContent;
     }
     els.activityBody.innerHTML = acts
       .slice(0, 40)
@@ -410,7 +411,7 @@
               ${(h.agents || []).map((ag) => `<div style="background:#0d1118;border:1px solid var(--border);border-radius:6px;padding:6px 8px;font-size:10px;"><strong style="color:${ag.color}">${ag.name}</strong><div style="color:#94a3b8;margin-top:2px;">${ag.mission || ""}</div></div>`).join("")}
             </div>
           </div>
-          <span class="tier-badge">Tier ${h.tier} • ${h.deliveries || 0} entregas</span>
+          <span class="tier-badge">Tier ${h.tier} • ${h.deliveries || 0} ${(h.deliveries || 0) === 1 ? "entrega" : "entregas"}</span>
         </div>
 
         <div style="margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -443,7 +444,7 @@
       </div>
 
       <div class="card">
-        <strong>Esteira desta Casa (${jobs.length} vídeos)</strong>
+        <strong>Esteira desta Casa (${jobs.length} ${jobs.length === 1 ? "vídeo" : "vídeos"})</strong>
         <div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
           ${
             jobs.length
@@ -939,7 +940,7 @@
         { id: "job_demo_1", house_id: "casa_1", title: "O planeta que chove vidro", stage: "aguardando aprovação", render_engine: "demo", aspect_ratio: "9:16", files: {} },
       ],
       approvals: [
-        { id: "demo_apr_1", type: "video", house_id: "casa_1", house_label: "CANAL 1", title: "O planeta que chove vidro", agent_name: "Auditor", summary: "Vídeo de demonstração aguardando sua aprovação", status: "pending", payload: {} },
+        { id: "demo_apr_1", type: "video", house_id: "casa_1", house_label: "CANAL 1", title: "O planeta que chove vidro", agent_name: "Auditor", summary: "Vídeo de demonstração aguardando sua aprovação", status: "pending", payload: {}, job_id: "job_demo_1" },
       ],
       mail_packages: [],
       research_findings: [
@@ -1030,7 +1031,7 @@
       const apr = (state.approvals || []).find((a) => a.id === m[1]);
       if (apr) {
         const house = findHouse(apr.house_id);
-        const job = (state.jobs || []).find((j) => j.id === apr.job_id);
+        const job = (state.jobs || []).find((j) => j.id === apr.job_id) || (state.jobs || []).find((j) => j.house_id === apr.house_id && j.title === apr.title);
         if (body.decision === "approve") {
           apr.status = "approved";
           if (job) job.stage = "concluído (demo)";
