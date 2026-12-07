@@ -542,6 +542,7 @@
                     <div style="color:var(--muted);font-size:11px;margin-top:3px;">${f.rationale}</div>
                     ${f.youtube_benchmark ? `<div style="color:#38bdf8;font-size:11px;margin-top:2px;">▶ YouTube Ref: ${f.youtube_benchmark}</div>` : ""}
                     <div style="color:var(--muted);font-size:11px;">RPM est.: ${f.rpm_estimate || "$5+"} • Concorrência: ${f.competition || "Média"}</div>
+                    ${f.metrics ? `<div style="color:#7dd3fc;font-size:11px;margin-top:3px;">📊 YouTube ao vivo: ${f.metrics.videos_analyzed} vídeos • mediana ${Math.round(f.metrics.median_velocity || 0).toLocaleString("pt-BR")} views/dia • canais novos em alta ${Math.round((f.metrics.breakout_ratio || 0) * 100)}% • recentes ${Math.round((f.metrics.recent_share || 0) * 100)}%</div>` : `<div style="color:#fbbf24;font-size:11px;margin-top:3px;">⚠ Sem sonda ao vivo nesta rodada — score estimado por prior do formato.</div>`}
                   </div>
                   <button class="btn btn-emerald" data-build-niche="${idx}">+ Escolher Animação & Criar</button>
                 </div>
@@ -944,8 +945,8 @@
       ],
       mail_packages: [],
       research_findings: [
-        { channel_name: "Mistérios em 60s", score: 87, tier: "A", niche: "Curiosidades rápidas em formato vertical", rationale: "Formato curto com alta retenção e RPM consistente (exemplo demo).", youtube_benchmark: "Canais de curiosidades 9:16", rpm_estimate: "$8+", competition: "Média", animation_style: "vox_doc_3d" },
-        { channel_name: "Fábulas do Quintal", score: 79, tier: "B", niche: "Fábulas infantis com moral leve", rationale: "Demanda estável de conteúdo infantil seguro (exemplo demo).", youtube_benchmark: "Canais kids de fábulas", rpm_estimate: "$5+", competition: "Alta", animation_style: "cartoon_3d" },
+        { channel_name: "Mistérios em 60s", score: 87, tier: "A", niche: "Curiosidades rápidas em formato vertical", rationale: "Exemplo demo: no servidor local, este texto traz a demanda medida no YouTube.", youtube_benchmark: "Canais de curiosidades 9:16", rpm_estimate: "$8+", competition: "Média", animation_style: "vox_doc_3d", metrics: { videos_analyzed: 24, distinct_channels: 11, median_velocity: 18400, breakout_ratio: 0.5, recent_share: 0.62, score: 87 } },
+        { channel_name: "Fábulas do Quintal", score: 79, tier: "B", niche: "Fábulas infantis com moral leve", rationale: "Exemplo demo: no servidor local, este texto traz a demanda medida no YouTube.", youtube_benchmark: "Canais kids de fábulas", rpm_estimate: "$5+", competition: "Alta", animation_style: "cartoon_3d", metrics: { videos_analyzed: 19, distinct_channels: 13, median_velocity: 9200, breakout_ratio: 0.33, recent_share: 0.47, score: 79 } },
       ],
       research_running: false,
       seen_niche_names: [],
